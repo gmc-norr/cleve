@@ -223,6 +223,12 @@ func (db *DB) Init(ctx context.Context) error {
 	if _, err := db.SetUserIndex(); err != nil {
 		return err
 	}
+	if err := createCollection("sessions"); err != nil {
+		return err
+	}
+	if _, err := db.SetSessionIndex(); err != nil {
+		return err
+	}
 	return nil
 }
 
