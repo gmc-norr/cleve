@@ -152,8 +152,12 @@ func init() {
 	_ = viper.BindPFlag("loglevel", rootCmd.PersistentFlags().Lookup("loglevel"))
 }
 
-func main() {
+func Cleve() {
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}
+}
+
+func main() {
+	Cleve()
 }
