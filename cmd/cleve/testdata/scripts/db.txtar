@@ -1,0 +1,24 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+exec cat config.yaml
+
+exec cleve db init -l debug -c config.yaml
+stderr 'connecting to database'
+stderr 'creating database collections'
+
+exec cleve db index
+stdout 'Collection users:'
+
+exec cleve db index --update -l debug
+stderr 'Dropped .+ indexes'
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__

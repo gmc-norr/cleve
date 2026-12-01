@@ -1,0 +1,67 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+
+exec cleve user list
+! stdout 'Jane Doe'
+
+# Create a user
+exec cleve user create 'Jane Doe' jane.doe@example.com
+exec cleve user list
+stdout 'Jane Doe'
+stdout 'jane.doe@example.com'
+stdout 'user'
+! stdout 'admin'
+
+# Delete user by email
+exec cleve user delete jane.doe@example.com
+exec cleve user list
+! stdout 'Jane Doe'
+
+# Create a user with a password and a role
+exec cleve user create 'John Doe' john.doe@example.com -r admin -p secret
+exec cleve user list
+stdout 'John Doe'
+stdout 'admin'
+! stdout 'user'
+capture stdout USER_ID 6
+
+# Replace roles for user, using email
+exec cleve user update john.doe@example.com -r user
+exec cleve user list
+stdout 'John Doe'
+! stdout 'admin'
+stdout 'user'
+
+# Append role for user, using ID
+exec cleve user update $USER_ID -r admin -a
+exec cleve user list
+stdout 'John Doe'
+stdout 'john.doe@example.com'
+stdout 'admin'
+stdout 'user'
+
+# Update name and email address, using email
+exec cleve user update john.doe@example.com -n Johnny -m johnny@example.com
+exec cleve user list
+! stdout 'John Doe'
+! stdout 'john.doe@example.com'
+stdout 'Johnny'
+stdout 'johnny@example.com'
+stdout 'admin'
+stdout 'user'
+
+# Delete by user ID
+exec cleve user delete $USER_ID
+exec cleve user list
+! stdout 'Johnny'
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__

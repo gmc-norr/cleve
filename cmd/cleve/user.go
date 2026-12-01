@@ -1,4 +1,4 @@
-package user
+package main
 
 import (
 	"errors"
@@ -10,30 +10,30 @@ import (
 
 	"github.com/gmc-norr/cleve"
 	"github.com/gmc-norr/cleve/internal/auth"
-	"github.com/gmc-norr/cleve/mongo"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-func UserCmd(v *viper.Viper) *cobra.Command {
+func NewUserCmd(cfg *CliConfig) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "user",
 		Short: "Manage users",
 	}
-	cmd.AddCommand(userListCmd(v))
-	cmd.AddCommand(userCreateCmd(v))
-	cmd.AddCommand(userDeleteCmd(v))
-	cmd.AddCommand(userUpdateCmd(v))
+
+	cmd.AddCommand(NewUserListCmd(cfg))
+	cmd.AddCommand(NewUserCreateCmd(cfg))
+	cmd.AddCommand(NewUserDeleteCmd(cfg))
+	cmd.AddCommand(NewUserUpdateCmd(cfg))
+
 	return cmd
 }
 
-func userListCmd(_ *viper.Viper) *cobra.Command {
+func NewUserListCmd(cfg *CliConfig) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List users",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			db, err := mongo.Connect()
+			db, err := cfg.DB()
 			if err != nil {
 				return err
 			}
@@ -56,7 +56,7 @@ func userListCmd(_ *viper.Viper) *cobra.Command {
 	}
 }
 
-func userCreateCmd(v *viper.Viper) *cobra.Command {
+func NewUserCreateCmd(cfg *CliConfig) *cobra.Command {
 	var (
 		stringRoles []string
 		roles       []cleve.UserRole
@@ -79,7 +79,7 @@ func userCreateCmd(v *viper.Viper) *cobra.Command {
 			return errors.Join(errs...)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			authType := auth.AuthType(v.GetString("auth.provider"))
+			authType := auth.AuthType(cfg.Viper.GetString("auth.provider"))
 			pwd, _ := cmd.Flags().GetString("password")
 			if pwd == "" {
 				var err error
@@ -92,7 +92,7 @@ func userCreateCmd(v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			db, err := mongo.Connect()
+			db, err := cfg.DB()
 			if err != nil {
 				return err
 			}
@@ -119,7 +119,7 @@ func userCreateCmd(v *viper.Viper) *cobra.Command {
 	return cmd
 }
 
-func userDeleteCmd(_ *viper.Viper) *cobra.Command {
+func NewUserDeleteCmd(cfg *CliConfig) *cobra.Command {
 	var (
 		email  string
 		userID uuid.UUID
@@ -133,7 +133,7 @@ func userDeleteCmd(_ *viper.Viper) *cobra.Command {
 				email = args[0]
 			}
 
-			db, err := mongo.Connect()
+			db, err := cfg.DB()
 			if err != nil {
 				return err
 			}
@@ -165,7 +165,7 @@ func userDeleteCmd(_ *viper.Viper) *cobra.Command {
 	return cmd
 }
 
-func userUpdateCmd(_ *viper.Viper) *cobra.Command {
+func NewUserUpdateCmd(cfg *CliConfig) *cobra.Command {
 	var (
 		email  string
 		userID uuid.UUID
@@ -195,7 +195,7 @@ func userUpdateCmd(_ *viper.Viper) *cobra.Command {
 				email = args[0]
 			}
 
-			db, err := mongo.Connect()
+			db, err := cfg.DB()
 			if err != nil {
 				return nil
 			}
