@@ -30,10 +30,6 @@ func NewTestContainer(ctx context.Context) (*TestContainers, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := mongoContainer.State(ctx)
-	if err != nil {
-		return nil, err
-	}
 	dsn, err := mongoContainer.ConnectionString(ctx)
 	if err != nil {
 		return nil, err
@@ -45,7 +41,6 @@ func NewTestContainer(ctx context.Context) (*TestContainers, error) {
 	if err := client.Ping(ctx, nil); err != nil {
 		return nil, err
 	}
-	fmt.Printf("%+v\n", state)
 	return &TestContainers{MongoContainer: mongoContainer}, nil
 }
 
