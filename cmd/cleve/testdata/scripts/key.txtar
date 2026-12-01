@@ -1,0 +1,39 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+
+exec cleve key list
+! stdout 'johndoe'
+
+# Create a new API key and capture it for testing
+exec cleve key create johndoe
+capture stdout API_KEY 6
+stdout 'johndoe'
+
+# List keys and capture the key ID for deleting
+exec cleve key list
+capture stdout API_KEY_ID 3
+stdout 'johndoe'
+
+# Can't delete non-existent key
+! exec cleve key test randomstuff
+
+# Key should work
+exec cleve key test $API_KEY
+
+# Key should be deleted
+exec cleve key delete $API_KEY_ID
+
+# Key should no longer show up
+exec cleve key list
+! stdout 'johndoe'
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__

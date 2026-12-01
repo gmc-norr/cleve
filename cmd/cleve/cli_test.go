@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -92,14 +93,49 @@ func TestCleve(t *testing.T) {
 			return nil
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
-			"replace": func(ts *testscript.TestScript, neg bool, args []string) {
-				if neg || len(args) != 3 {
-					ts.Fatalf("usage: replace OLD NEW FILE")
-				}
-				path := ts.MkAbs(args[2])
-				updated := strings.ReplaceAll(ts.ReadFile(path), args[0], args[1])
-				ts.Check(os.WriteFile(path, []byte(updated), 0o644))
-			},
+			"replace": replaceCmd,
+			"capture": captureCmd,
 		},
 	})
+}
+
+// replaceCmd is a testscript command used to replace a string in a file with
+// a specified value. The value can be an environment variable.
+func replaceCmd(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 3 {
+		ts.Fatalf("usage: replace OLD NEW FILE")
+	}
+	path := ts.MkAbs(args[2])
+	updated := strings.ReplaceAll(ts.ReadFile(path), args[0], args[1])
+	ts.Check(os.WriteFile(path, []byte(updated), 0o644))
+}
+
+// captureCmd is a testscript command used to capture a string from a file
+// and store the value in an environment variable. The optional last argument
+// is what word in the output that should be considered the value. Words
+// are found by splitting the file contents on spaces.
+func captureCmd(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) < 2 || len(args) > 3 {
+		ts.Fatalf("usage: capture FILE ENV_VAR [N]")
+	}
+	var (
+		n   int
+		err error
+	)
+	contents := ts.ReadFile(args[0])
+	if len(args) == 3 {
+		n, err = strconv.Atoi(args[2])
+		if err != nil || n <= 0 {
+			ts.Fatalf("error: N must be a positive non-zero integer")
+		}
+	}
+	if n != 0 {
+		parts := strings.Split(contents, " ")
+		if len(parts) < n {
+			ts.Fatalf("error: index %d too large: %v", n, parts)
+		}
+		ts.Setenv(args[1], strings.TrimSpace(parts[n-1]))
+	} else {
+		ts.Setenv(args[1], strings.TrimSpace(contents))
+	}
 }
