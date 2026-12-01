@@ -25,6 +25,7 @@ stdout '"flowcell_name":"10B"'
 stdout '"state":"pending"'
 ! stdout '"state":"ready"'
 
+# Force the state to be ready (even though it's not)
 exec cleve run update --state ready testrun -l debug
 
 exec cleve run list --json
@@ -32,6 +33,29 @@ stdout '"platform":"NovaSeq X Plus"'
 stdout '"flowcell_name":"10B"'
 stdout '"state":"pending"'
 stdout '"state":"ready"'
+
+mkdir seqdata/novaseq
+mv testrun seqdata/novaseq/testrun
+
+exec cleve run update --path $WORK/seqdata/novaseq/testrun testrun
+
+exec cleve run list --json
+exec cleve run list --json
+stdout '"platform":"NovaSeq X Plus"'
+stdout '"flowcell_name":"10B"'
+# The state should have been updated to pending again, and thus we should see two pending in the state history
+stdout -count=2 '"state":"pending"'
+stdout '"state":"ready"'
+
+# Run is not ready, so it should not try to update QC data
+exec cleve run update testrun --update-qc
+stderr 'qc data will not be updated'
+
+exec cleve run update testrun --update-metadata
+
+! exec cleve run list --platform NextSeq550 --json -l debug
+exec cleve run list --platform 'NovaSeq X Plus' --json -l debug
+! stdout '^\[\]$'
 
 exec cleve run delete testrun
 
