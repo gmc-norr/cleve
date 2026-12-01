@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gmc-norr/cleve"
-	"github.com/gmc-norr/cleve/cmd/cleve2/internal/cli"
+	"github.com/gmc-norr/cleve/cmd/cleve/internal/cli"
 	"github.com/gmc-norr/cleve/interop"
 	"github.com/gmc-norr/cleve/mongo"
 	"github.com/spf13/cobra"

@@ -16,43 +16,43 @@ import (
 	"github.com/gmc-norr/cleve/gin"
 	"github.com/gmc-norr/cleve/internal/auth"
 	"github.com/gmc-norr/cleve/interop"
-	"github.com/gmc-norr/cleve/mongo"
 	"github.com/gmc-norr/cleve/watcher"
-	"github.com/maehler/webhook"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-var (
-	debug    bool
-	host     string
-	port     int
-	logfile  string
-	serveCmd = &cobra.Command{
+func NewServeCmd(cfg *CliConfig) *cobra.Command {
+	var (
+		debug   bool
+		host    string
+		port    int
+		logfile string
+	)
+	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Serve the cleve api",
-		Run: func(cmd *cobra.Command, args []string) {
-			ctx := cmd.Context()
-			db, err := mongo.Connect()
+		Short: "Serve the Cleve API",
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			_ = cfg.Viper.BindPFlag("host", cmd.Flag("host"))
+			_ = cfg.Viper.BindPFlag("port", cmd.Flag("port"))
+			_ = cfg.Viper.BindPFlag("logfile", cmd.Flag("logfile"))
+			_ = cfg.Viper.BindPFlag("run_poll_interval", cmd.Flag("poll-interval"))
+			_ = cfg.Viper.BindPFlag("analysis_poll_interval", cmd.Flag("poll-interval"))
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			db, err := cfg.DB()
 			if err != nil {
-				slog.Error("failed to connect to database", "error", err)
-				os.Exit(1)
+				return err
 			}
-			host := viper.GetString("host")
-			port := viper.GetInt("port")
+			host := cfg.Viper.GetString("host")
+			port := cfg.Viper.GetInt("port")
 			addr := fmt.Sprintf("%s:%d", host, port)
 
-			loglevel := slog.LevelWarn
-			if debug {
-				loglevel = slog.LevelDebug
+			webhookClient, err := cfg.WebhookClient()
+			if err != nil {
+				return err
 			}
 
-			var webhookClient *webhook.Client
-			if viperWebhook, ok := viper.Get("webhook").(*webhook.Client); ok {
-				webhookClient = viperWebhook
-			}
-
-			watcherLogPath := viper.GetString("watcher_logfile")
+			watcherLogPath := cfg.Viper.GetString("watcher_logfile")
 
 			var watcherLogWriter io.Writer
 			if watcherLogPath != "" {
@@ -62,14 +62,11 @@ var (
 			} else {
 				watcherLogWriter = os.Stderr
 			}
-			watcherLogger := slog.New(slog.NewTextHandler(watcherLogWriter, &slog.HandlerOptions{Level: loglevel}))
+			watcherLogger := slog.New(slog.NewTextHandler(watcherLogWriter, &slog.HandlerOptions{Level: cfg.LogLevel}))
 
-			logger := slog.Default()
-
-			runPollInterval := viper.GetInt("run_poll_interval")
+			runPollInterval := cfg.Viper.GetInt("run_poll_interval")
 			if runPollInterval < 1 {
-				slog.Error("poll interval must be a positive, non-zero integer")
-				os.Exit(1)
+				return fmt.Errorf("poll interval must be a positive, non-zero integer")
 			}
 			runWatcher := watcher.NewRunWatcher(time.Duration(runPollInterval)*time.Second, db, watcherLogger.With("watcher", "RunWatcher"))
 			defer runWatcher.Stop()
@@ -89,7 +86,7 @@ var (
 								slog.Error("failed to get a run that should definitely exist", "run", e.Id, "error", err)
 							} else {
 								msg := cleve.NewRunMessage(run, "run state updated", cleve.MessageStateUpdate)
-								_ = cli.SendWebhookMessage(ctx, webhookClient, msg)
+								_ = cli.SendWebhookMessage(cmd.Context(), webhookClient, msg)
 							}
 						}
 						if e.StateChanged && e.State == cleve.StateReady {
@@ -107,10 +104,9 @@ var (
 				slog.Info("stop handling run watcher events")
 			}()
 
-			analysisPollInterval := viper.GetInt("analysis_poll_interval")
+			analysisPollInterval := cfg.Viper.GetInt("analysis_poll_interval")
 			if analysisPollInterval < 1 {
-				slog.Error("poll interval must be a positive, non-zero integer")
-				os.Exit(1)
+				return fmt.Errorf("poll interval must be a positive, non-zero integer")
 			}
 			analysisWatcher := watcher.NewDragenAnalysisWatcher(time.Duration(analysisPollInterval)*time.Second, db, watcherLogger.With("watcher", "DragenAnalysisWatcher"))
 			defer analysisWatcher.Stop()
@@ -119,34 +115,34 @@ var (
 			go func() {
 				for events := range analysisEvents {
 					for _, e := range events {
-						logger.Debug("analysis event", "analysis_id", e.Analysis.AnalysisId)
+						cfg.Logger.Debug("analysis event", "analysis_id", e.Analysis.AnalysisId)
 						if e.New {
 							slog.Info("new analysis, adding", "path", e.Analysis.Path)
 							if err := db.CreateAnalysis(e.Analysis); err != nil {
-								logger.Error("failed to save analysis", "path", e.Analysis.Path, "analysis_id", e.Analysis.AnalysisId, "run_id", e.Analysis.AnalysisId, "error", err)
+								cfg.Logger.Error("failed to save analysis", "path", e.Analysis.Path, "analysis_id", e.Analysis.AnalysisId, "run_id", e.Analysis.AnalysisId, "error", err)
 								continue
 							}
 							msg := cleve.NewAnalysisMessage(e.Analysis, "analysis state updated", cleve.MessageStateUpdate)
-							_ = cli.SendWebhookMessage(ctx, webhookClient, msg)
+							_ = cli.SendWebhookMessage(cmd.Context(), webhookClient, msg)
 							continue
 						}
 						if e.StateChanged {
-							logger.Info("updating analysis state", "analysis_id", e.Analysis.AnalysisId, "path", e.Analysis.Path, "state", e.Analysis.StateHistory.LastState(), "new_state", e.State)
+							cfg.Logger.Info("updating analysis state", "analysis_id", e.Analysis.AnalysisId, "path", e.Analysis.Path, "state", e.Analysis.StateHistory.LastState(), "new_state", e.State)
 							e.Analysis.StateHistory.Add(e.Analysis.DetectState())
 							if e.State == cleve.StateReady {
-								logger.Info("updating analysis files", "analysis_id", e.Analysis.AnalysisId)
+								cfg.Logger.Info("updating analysis files", "analysis_id", e.Analysis.AnalysisId)
 								if err := e.Analysis.UpdateOutputFiles(); err != nil {
 									slog.Error("failed to update output files", "analysis_id", e.Analysis.AnalysisId, "path", e.Analysis.Path, "error", err)
 									continue
 								}
 							}
 							if err := db.UpdateAnalysis(e.Analysis); err != nil {
-								logger.Error("failed to update analysis", "analysis_id", e.Analysis.AnalysisId, "error", err)
+								cfg.Logger.Error("failed to update analysis", "analysis_id", e.Analysis.AnalysisId, "error", err)
 								continue
 							}
 							if webhookClient != nil {
 								msg := cleve.NewAnalysisMessage(e.Analysis, "analysis state updated", cleve.MessageStateUpdate)
-								_ = cli.SendWebhookMessage(ctx, webhookClient, msg)
+								_ = cli.SendWebhookMessage(cmd.Context(), webhookClient, msg)
 							}
 						}
 					}
@@ -163,7 +159,7 @@ var (
 				os.Exit(1)
 			}()
 
-			authType := auth.AuthType(viper.GetString("auth.provider"))
+			authType := auth.AuthType(cfg.Viper.GetString("auth.provider"))
 			var authConfig *auth.Config
 			switch authType {
 			case auth.AuthNone:
@@ -171,46 +167,37 @@ var (
 			case auth.AuthInternal:
 				authConfig = auth.InternalConfig()
 			case auth.AuthKeycloak:
-				baseURL, err := url.Parse(viper.GetString("url"))
+				baseURL, err := url.Parse(cfg.Viper.GetString("url"))
 				if err != nil {
-					slog.Error("invalid application URL", "url", viper.GetString("url"), "error", err)
-					os.Exit(1)
+					return fmt.Errorf("invalid application url %s: %w", cfg.Viper.GetString("url"), err)
 				}
-				clientID := viper.GetString("auth.client")
-				clientSecret := viper.GetString("auth.secret")
-				realm := viper.GetString("auth.realm_url")
-				internalRealm := viper.GetString("auth.internal_realm_url")
+				clientID := cfg.Viper.GetString("auth.client")
+				clientSecret := cfg.Viper.GetString("auth.secret")
+				realm := cfg.Viper.GetString("auth.realm_url")
+				internalRealm := cfg.Viper.GetString("auth.internal_realm_url")
 				redirectPath := "/logincallback"
 				authConfig = auth.KeycloakConfig(clientID, clientSecret, realm, internalRealm, redirectPath, baseURL.String())
 			default:
-				slog.Error("invalid authentication provider", "provider", authType)
-				os.Exit(1)
+				return fmt.Errorf("invalid authentication provider: %s", authType)
 			}
 
-			slog.Info("authentiction", "provider", authConfig.AuthType)
+			cfg.Logger.Info("authentiction", "provider", authConfig.AuthType)
 
 			router := gin.NewRouter(db, authConfig, debug, webhookClient)
-			logger.Info("serving cleve", "address", addr)
+			cfg.Logger.Info("serving cleve", "address", addr)
 			err = http.ListenAndServe(addr, router)
 			if err != nil {
-				slog.Error("server crashed", "error", err)
-				os.Exit(1)
+				return fmt.Errorf("server crashed: %w", err)
 			}
+			return nil
 		},
 	}
-)
 
-func init() {
-	defaultPollInterval := 30
-	serveCmd.Flags().BoolVar(&debug, "debug", false, "serve in debug mode")
-	serveCmd.Flags().StringVar(&host, "host", "localhost", "host")
-	serveCmd.Flags().IntVarP(&port, "port", "p", 8080, "port")
-	serveCmd.Flags().StringVar(&logfile, "logfile", "", "file to write logs in")
-	serveCmd.Flags().Int("poll-interval", defaultPollInterval, "how often, in seconds, that state changes to runs and analyses should be checked")
-	_ = viper.BindPFlag("host", serveCmd.Flags().Lookup("host"))
-	_ = viper.BindPFlag("port", serveCmd.Flags().Lookup("port"))
-	_ = viper.BindPFlag("logfile", serveCmd.Flags().Lookup("logfile"))
-	_ = viper.BindPFlag("run_poll_interval", serveCmd.Flags().Lookup("poll-interval"))
-	_ = viper.BindPFlag("analysis_poll_interval", serveCmd.Flags().Lookup("poll-interval"))
-	viper.SetDefault("run_poll_interval", defaultPollInterval)
+	cmd.Flags().BoolVar(&debug, "debug", false, "Serve in debug mode")
+	cmd.Flags().StringVar(&host, "host", "localhost", "Host")
+	cmd.Flags().IntVarP(&port, "port", "p", 8080, "Port")
+	cmd.Flags().StringVar(&logfile, "logfile", "", "File to write logs to")
+	cmd.Flags().Int("poll-interval", 0, "How often, in seconds, that state changes to runs and analyses should be checked")
+
+	return cmd
 }
