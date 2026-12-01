@@ -1,0 +1,71 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+
+# Start server in background, all exits indicate errors
+! exec cleve serve -l debug &cleve1&
+exec curl -f --retry 3 --retry-connrefused localhost:8432
+stdout '<title>Cleve'
+kill -INT cleve1
+wait cleve1
+
+# Start server with webhooks set up
+! exec cleve serve -l debug --webhook-url https://webhook.example.com &cleve2&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8432
+kill -INT cleve2
+wait cleve2
+stderr 'webhook.+ url=https://webhook.example.com'
+
+# Set up webhook with environment variable
+env CLEVE_WEBHOOK_URL=https://webhook.example.com
+env
+! exec cleve serve -l debug &cleve3&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8432
+kill -INT cleve3
+wait cleve3
+stderr 'webhook.+ url=https://webhook.example.com'
+
+# Should exit due to webhook api key being invalid
+! exec cleve serve -l debug --webhook-url https://webhook.example.com --webhook-api-key test
+
+# Serve on a different port
+! exec cleve serve -l debug -p 8433 &cleve4&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8433
+kill -INT cleve4
+wait cleve4
+stderr 'localhost:8433'
+
+# Serve on a different host
+! exec cleve serve -l debug --host 127.0.0.1 &cleve4&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8432
+kill -INT cleve4
+wait cleve4
+stderr '127.0.0.1:8432'
+
+# Set log file
+! exec cleve serve -l debug --logfile cleve.log &cleve4&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8432
+kill -INT cleve4
+wait cleve4
+stdout '\[GIN\]'
+grep '\[GIN\]' cleve.log
+
+# Set debug mode for gin
+! exec cleve serve -l debug --debug --logfile cleve.log &cleve5&
+exec curl --silent --fail --retry 3 --retry-connrefused localhost:8432
+kill -INT cleve5
+wait cleve5
+stdout '\[GIN-debug\]'
+grep '\[GIN-debug\]' cleve.log
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__
+
+port: 8432
