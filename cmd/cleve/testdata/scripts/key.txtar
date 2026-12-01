@@ -21,10 +21,12 @@ stdout 'johndoe'
 ! exec cleve key test randomstuff
 
 # Key should work
-exec cleve key test $API_KEY
+# We need to use `--` since the key could potentially start with a dash,
+# and it would then be interpreted as a flag.
+exec cleve key test -- $API_KEY
 
 # Key should be deleted
-exec cleve key delete $API_KEY_ID
+exec cleve key delete -- $API_KEY_ID
 
 # Key should no longer show up
 exec cleve key list
