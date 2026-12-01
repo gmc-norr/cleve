@@ -113,7 +113,7 @@ func replaceCmd(ts *testscript.TestScript, neg bool, args []string) {
 // captureCmd is a testscript command used to capture a string from a file
 // and store the value in an environment variable. The optional last argument
 // is what word in the output that should be considered the value. Words
-// are found by splitting the file contents on spaces.
+// are found by splitting the file contents on whitespace.
 func captureCmd(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) < 2 || len(args) > 3 {
 		ts.Fatalf("usage: capture FILE ENV_VAR [N]")
@@ -130,7 +130,7 @@ func captureCmd(ts *testscript.TestScript, neg bool, args []string) {
 		}
 	}
 	if n != 0 {
-		parts := strings.Split(contents, " ")
+		parts := strings.Fields(contents)
 		if len(parts) < n {
 			ts.Fatalf("error: index %d too large: %v", n, parts)
 		}
