@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -71,8 +73,6 @@ func TestCleve(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
-	t.Log(tc.MongoContainer.ConnectionString(t.Context()))
-
 	port, err := tc.GetMongoPort(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -85,10 +85,15 @@ func TestCleve(t *testing.T) {
 	testscript.Run(t, testscript.Params{
 		Dir: "testdata/scripts",
 		Setup: func(e *testscript.Env) error {
+			b := make([]byte, 8)
+			_, _ = rand.Read(b)
+			dbName := "cleve_" + base64.RawURLEncoding.EncodeToString(b)
+
 			e.Setenv("MONGO_HOST", host)
 			e.Setenv("MONGO_PORT", port)
 			e.Setenv("MONGO_USER", DBUser)
 			e.Setenv("MONGO_PASSWORD", DBPassword)
+			e.Setenv("MONGO_DATABASE", dbName)
 			return nil
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
