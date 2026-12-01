@@ -34,6 +34,8 @@ func NewRootCmd(cfg *CliConfig) *cobra.Command {
 		},
 	}
 
+	cmd.SetVersionTemplate(`{{with .Name}}{{printf "%s " .}}{{end}}{{printf "%s\n" .Version}}`)
+
 	cmd.PersistentFlags().StringP("loglevel", "l", "WARN", "Log verbosity")
 	cmd.PersistentFlags().StringP("config", "c", "", "Config file")
 	cmd.PersistentFlags().String("webhook-url", "", "URL to send webhook messages to")
