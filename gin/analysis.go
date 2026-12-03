@@ -344,6 +344,13 @@ func UpdateAnalysisHandler(db AnalysisGetterSetter) gin.HandlerFunc {
 					})
 					return
 				}
+				if mongo.IsDuplicateKeyError(err) {
+					c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+						"error":   "conflicting update",
+						"details": "an existing analysis has the same path and software",
+					})
+					return
+				}
 				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
 					"error":   "failed to set analysis path",
 					"details": err,
