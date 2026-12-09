@@ -3,157 +3,69 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
-	"log/slog"
-	"net/http"
 	"os"
-	"strings"
 
 	"github.com/gmc-norr/cleve"
-	"github.com/gmc-norr/cleve/cmd/cleve/db"
-	"github.com/gmc-norr/cleve/cmd/cleve/key"
-	"github.com/gmc-norr/cleve/cmd/cleve/panel"
-	"github.com/gmc-norr/cleve/cmd/cleve/platform"
-	"github.com/gmc-norr/cleve/cmd/cleve/run"
-	"github.com/gmc-norr/cleve/cmd/cleve/samplesheet"
-	"github.com/gmc-norr/cleve/cmd/cleve/user"
-	"github.com/maehler/webhook"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-var (
-	configFile string
-	rootCmd    = &cobra.Command{
-		Use:          "cleve",
-		Short:        "Interact with the sequencing database",
-		Version:      cleve.GetVersion(),
-		SilenceUsage: true,
-	}
-)
+func NewRootCmd(cfg *CliConfig) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:           "cleve [FLAGS] COMMAND",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Version:       cleve.GetVersion(),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) (err error) {
+			configPath, _ := cmd.Flags().GetString("config")
+			if err := cfg.initViper(configPath); err != nil {
+				return err
+			}
 
-func initConfig() {
-	if configFile != "" {
-		viper.SetConfigFile(configFile)
-	} else {
-		viper.SetConfigName("config")
-		viper.SetConfigType("yaml")
-		viper.AddConfigPath(".")
-		if _, ok := os.LookupEnv("XDG_CONFIG_HOME"); ok {
-			viper.AddConfigPath("$XDG_CONFIG_HOME/cleve")
-		} else {
-			viper.AddConfigPath("$HOME/.config/cleve")
-		}
-		viper.AddConfigPath("/etc/cleve")
+			_ = cfg.Viper.BindPFlag("loglevel", cmd.Flag("loglevel"))
+			_ = cfg.Viper.BindPFlag("webhook_url", cmd.Flag("webhook-url"))
+			_ = cfg.Viper.BindPFlag("webhook_api_key", cmd.Flag("webhook-api-key"))
+
+			logLevel := cfg.Viper.GetString("loglevel")
+			if err = cfg.initLogger(logLevel); err != nil {
+				return err
+			}
+
+			return nil
+		},
 	}
 
-	err := viper.ReadInConfig()
+	cmd.SetVersionTemplate(`{{with .Name}}{{printf "%s " .}}{{end}}{{printf "%s\n" .Version}}`)
+
+	cmd.PersistentFlags().StringP("loglevel", "l", "WARN", "Log verbosity")
+	cmd.PersistentFlags().StringP("config", "c", "", "Config file")
+	cmd.PersistentFlags().String("webhook-url", "", "URL to send webhook messages to")
+	cmd.PersistentFlags().String("webhook-api-key", "", `API key for the webhook service (<header-key>=<api-key>)`)
+
+	cmd.AddCommand(NewRunCmd(cfg))
+	cmd.AddCommand(NewPlatformCmd(cfg))
+	cmd.AddCommand(NewDBCommand(cfg))
+	cmd.AddCommand(NewKeyCmd(cfg))
+	cmd.AddCommand(NewPanelCmd(cfg))
+	cmd.AddCommand(NewSamplesheetCmd(cfg))
+	cmd.AddCommand(NewServeCmd(cfg))
+	cmd.AddCommand(NewUserCmd(cfg))
+
+	return cmd
+}
+
+func Cleve() {
+	cfg := &CliConfig{}
+	err := NewRootCmd(cfg).ExecuteContext(context.Background())
 	if err != nil {
-		log.Fatalf("error: %s", err)
-	}
-
-	viper.SetDefault("loglevel", "WARN")
-	viper.SetDefault("auth.provider", "none")
-
-	viper.MustBindEnv("url", "CLEVE_URL")
-	viper.MustBindEnv("webhook_url", "CLEVE_WEBHOOK_URL")
-	viper.MustBindEnv("webhook_api_key", "CLEVE_WEBHOOK_API_KEY")
-	viper.MustBindEnv("loglevel", "CLEVE_LOGLEVEL")
-	viper.MustBindEnv("auth.provider", "CLEVE_AUTHPROVIDER")
-	viper.MustBindEnv("auth.realm_url", "CLEVE_KEYCLOAK_REALM_URL")
-	viper.MustBindEnv("auth.internal_realm_url", "CLEVE_KEYCLOAK_INTERNAL_REALM_URL")
-
-	if err := logger(); err != nil {
-		slog.Error(err.Error())
+		if cfg.Logger != nil {
+			cfg.Logger.Error(err.Error())
+		} else {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		}
 		os.Exit(1)
 	}
-
-	slog.Info("config", "path", viper.ConfigFileUsed())
-
-	// Basic validation
-	dbConfig := viper.GetStringMap("database")
-	if dbConfig == nil {
-		log.Fatal("missing database config")
-	}
-	if dbConfig["host"] == nil {
-		log.Fatal("missing database host")
-	}
-	if dbConfig["port"] == nil {
-		log.Fatal("missing database port")
-	}
-	if dbConfig["user"] == nil {
-		log.Fatal("missing database user")
-	}
-	if dbConfig["password"] == nil {
-		log.Fatal("missing database password")
-	}
-	if dbConfig["name"] == nil {
-		log.Fatal("missing database name")
-	}
-
-	webhookApiKey, err := cleve.WebhookApiKeyFromString(viper.GetString("webhook_api_key"))
-	cobra.CheckErr(err)
-	webhookUrl := viper.GetString("webhook_url")
-	if webhookUrl != "" {
-		headers := make(http.Header)
-		if webhookApiKey.Value != "" {
-			headers.Add(webhookApiKey.Key, webhookApiKey.Value)
-		}
-		client := webhook.NewClient(webhookUrl, webhook.ClientOpts.WithHeaders(headers))
-		slog.Info("set up webhook", "url", webhookUrl)
-		viper.Set("webhook", client)
-	} else {
-		slog.Info("no webhook url given, not setting up webhook")
-	}
-}
-
-func logger() error {
-	var logLevel slog.Level
-	switch strings.ToLower(viper.GetString("loglevel")) {
-	case "debug":
-		logLevel = slog.LevelDebug
-	case "info":
-		logLevel = slog.LevelInfo
-	case "warn":
-		logLevel = slog.LevelWarn
-	case "error":
-		logLevel = slog.LevelError
-	default:
-		return fmt.Errorf("invalid log level: %s", viper.GetString("loglevel"))
-	}
-
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
-	slog.SetDefault(logger)
-	return nil
-}
-
-func init() {
-	cobra.OnInitialize(initConfig)
-
-	rootCmd.SetContext(context.Background())
-
-	rootCmd.AddCommand(serveCmd)
-	rootCmd.AddCommand(run.RunCmd)
-	rootCmd.AddCommand(db.DbCmd)
-	rootCmd.AddCommand(key.KeyCmd)
-	rootCmd.AddCommand(panel.PanelCmd)
-	rootCmd.AddCommand(platform.PlatformCmd)
-	rootCmd.AddCommand(samplesheet.SampleSheetCmd)
-	rootCmd.AddCommand(user.UserCmd(viper.GetViper()))
-
-	rootCmd.SetVersionTemplate(`{{with .Name}}{{printf "%s " .}}{{end}}{{printf "%s\n" .Version}}`)
-	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "config file")
-	rootCmd.PersistentFlags().String("webhook-url", viper.GetString("webhook_url"), "URL to send webhook messages to")
-	rootCmd.PersistentFlags().String("webhook-api-key", viper.GetString("webhook_api_key"), "API key for the webhook service (\"<header-key>=<api-key>\")")
-	rootCmd.PersistentFlags().StringP("loglevel", "l", "WARN", "Logging verbosity (case-insensitive: DEBUG, INFO, WARN, ERROR)")
-
-	_ = viper.BindPFlag("webhook_url", rootCmd.PersistentFlags().Lookup("webhook-url"))
-	_ = viper.BindPFlag("webhook_api_key", rootCmd.PersistentFlags().Lookup("webhook-api-key"))
-	_ = viper.BindPFlag("loglevel", rootCmd.PersistentFlags().Lookup("loglevel"))
 }
 
 func main() {
-	if err := rootCmd.Execute(); err != nil {
-		os.Exit(1)
-	}
+	Cleve()
 }

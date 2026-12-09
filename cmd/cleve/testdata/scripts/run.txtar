@@ -1,0 +1,90 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+
+exec cleve run list
+stdout 'Run ID'
+
+exec cleve run list --json
+stdout '^\[\]$'
+
+exec cleve run list --csv
+stdout 'Run ID,'
+
+! exec cleve run add
+exec cleve run add testrun
+
+exec cleve run list
+stdout 'testrun'
+
+exec cleve run list --json
+stdout '"platform":"NovaSeq X Plus"'
+stdout '"flowcell_name":"10B"'
+stdout '"state":"pending"'
+! stdout '"state":"ready"'
+
+# Force the state to be ready (even though it's not)
+exec cleve run update --state ready testrun -l debug
+
+exec cleve run list --json
+stdout '"platform":"NovaSeq X Plus"'
+stdout '"flowcell_name":"10B"'
+stdout '"state":"pending"'
+stdout '"state":"ready"'
+
+mkdir seqdata/novaseq
+mv testrun seqdata/novaseq/testrun
+
+exec cleve run update --path $WORK/seqdata/novaseq/testrun testrun
+
+exec cleve run list --json
+exec cleve run list --json
+stdout '"platform":"NovaSeq X Plus"'
+stdout '"flowcell_name":"10B"'
+# The state should have been updated to pending again, and thus we should see two pending in the state history
+stdout -count=2 '"state":"pending"'
+stdout '"state":"ready"'
+
+# Run is not ready, so it should not try to update QC data
+exec cleve run update testrun --update-qc
+stderr 'qc data will not be updated'
+
+exec cleve run update testrun --update-metadata
+
+! exec cleve run list --platform NextSeq550 --json -l debug
+exec cleve run list --platform 'NovaSeq X Plus' --json -l debug
+! stdout '^\[\]$'
+
+exec cleve run delete testrun
+
+exec cleve run list --json
+stdout '^\[\]$'
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__
+
+-- testrun/RunInfo.xml --
+<?xml version="1.0"?>
+<RunInfo Version="6">
+    <Run Id="testrun" Number="1">
+        <Flowcell>XXXXXXLT3</Flowcell>
+        <Instrument>LH00001</Instrument>
+        <Date>2026-11-30T10:59:00Z</Date>
+    </Run>
+</RunInfo>
+
+-- testrun/RunParameters.xml --
+<?xml version="1.0" encoding="utf-8"?>
+<RunParameters>
+    <Side>A</Side>
+    <Application>NovaSeqXSeries Control Software</Application>
+    <InstrumentType>NovaSeqXPlus</InstrumentType>
+    <ExperimentName>Test run on a fictive NovaSeq</ExperimentName>
+</RunParameters>

@@ -1,0 +1,3 @@
+exec cleve --version
+stdout 'cleve v.+'
+! stdout version

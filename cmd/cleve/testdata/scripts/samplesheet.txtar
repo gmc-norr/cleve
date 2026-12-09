@@ -1,0 +1,50 @@
+replace __MONGO_HOST__ $MONGO_HOST config.yaml
+replace __MONGO_PORT__ $MONGO_PORT config.yaml
+replace __MONGO_DATABASE__ $MONGO_DATABASE config.yaml
+replace __MONGO_USER__ $MONGO_USER config.yaml
+replace __MONGO_PASSWORD__ $MONGO_PASSWORD config.yaml
+
+exec cleve run add testrun
+exec cleve samplesheet add testrun samplesheet.csv -l debug
+! exec cleve samplesheet add testrun empty_samplesheet.csv -l debug
+
+-- config.yaml --
+database:
+  host: __MONGO_HOST__
+  port: __MONGO_PORT__
+  name: __MONGO_DATABASE__
+  user: __MONGO_USER__
+  password: __MONGO_PASSWORD__
+
+-- empty_samplesheet.csv --
+
+-- samplesheet.csv --
+[Header]
+FileFormatVersion,2
+RunName,Testrun
+InstrumentPlatform,NovaSeqXSeries
+
+[Reads]
+Read1Cycles,151
+Read2Cycles,151
+Index1Cycles,10
+Index2Cycles,10
+
+-- testrun/RunInfo.xml --
+<?xml version="1.0"?>
+<RunInfo Version="6">
+    <Run Id="testrun" Number="1">
+        <Flowcell>XXXXXXLT3</Flowcell>
+        <Instrument>LH00001</Instrument>
+        <Date>2026-11-30T10:59:00Z</Date>
+    </Run>
+</RunInfo>
+
+-- testrun/RunParameters.xml --
+<?xml version="1.0" encoding="utf-8"?>
+<RunParameters>
+    <Side>A</Side>
+    <Application>NovaSeqXSeries Control Software</Application>
+    <InstrumentType>NovaSeqXPlus</InstrumentType>
+    <ExperimentName>Test run on a fictive NovaSeq</ExperimentName>
+</RunParameters>
