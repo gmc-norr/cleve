@@ -2,7 +2,6 @@ package gin
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,67 +17,7 @@ import (
 	"github.com/gmc-norr/cleve/mock"
 	"github.com/gmc-norr/cleve/mongo"
 	"github.com/google/uuid"
-	"github.com/moby/moby/api/types/network"
-	"github.com/testcontainers/testcontainers-go/modules/mongodb"
-	mongoDriver "go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
-
-const (
-	mongoUser     = "cleve"
-	mongoPassword = "secret"
-)
-
-type TestContainers struct {
-	MongoContainer *mongodb.MongoDBContainer
-}
-
-func NewTestContainer(ctx context.Context) (*TestContainers, error) {
-	mongoContainer, err := mongodb.Run(ctx, "mongo:7", mongodb.WithUsername(mongoUser), mongodb.WithPassword(mongoPassword))
-	if err != nil {
-		return nil, err
-	}
-	dsn, err := mongoContainer.ConnectionString(ctx)
-	if err != nil {
-		return nil, err
-	}
-	client, err := mongoDriver.Connect(ctx, options.Client().ApplyURI(dsn))
-	if err != nil {
-		return nil, err
-	}
-	if err := client.Ping(ctx, nil); err != nil {
-		return nil, err
-	}
-	return &TestContainers{MongoContainer: mongoContainer}, nil
-}
-
-func (t *TestContainers) GetMongoPort(ctx context.Context) (string, error) {
-	res, err := t.MongoContainer.Inspect(ctx)
-	if err != nil {
-		return "", err
-	}
-	mongoPort, _ := network.PortFrom(27017, "tcp")
-	portBindings := res.NetworkSettings.Ports[mongoPort]
-	if len(portBindings) == 0 {
-		return "", fmt.Errorf("failed to get mongo testcontainer port")
-	}
-	return portBindings[0].HostPort, nil
-}
-
-func (t *TestContainers) MongoClient(ctx context.Context) (*mongoDriver.Client, error) {
-	dsn, err := t.MongoContainer.ConnectionString(ctx)
-	if err != nil {
-		return nil, err
-	}
-	client, err := mongoDriver.Connect(ctx, options.Client().ApplyURI(dsn))
-	if err != nil {
-		return nil, err
-	}
-	if err := client.Ping(ctx, nil); err != nil {
-		return nil, err
-	}
-	return client, err
-}
 
 func TestDuplicateAnalysisPath(t *testing.T) {
 	gin.SetMode("test")
@@ -96,21 +35,6 @@ func TestDuplicateAnalysisPath(t *testing.T) {
 		"state":            cleve.StatePending,
 		"software":         "pipelinus_maximus",
 		"software_version": "1.0.0",
-	}
-
-	tc, err := NewTestContainer(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	mongoClient, err := tc.MongoClient(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	db := mongo.DB{Database: mongoClient.Database("cleve")}
-	if err := db.Init(t.Context()); err != nil {
-		t.Fatal(err)
 	}
 
 	analysis1JSON, err := json.Marshal(analysis1)
