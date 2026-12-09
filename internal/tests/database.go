@@ -2,9 +2,7 @@ package tests
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/moby/moby/api/types/network"
 	"github.com/testcontainers/testcontainers-go/modules/mongodb"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -43,19 +41,6 @@ func NewTestContainer(ctx context.Context) (*TestContainers, error) {
 	}
 
 	return tc, nil
-}
-
-func (t *TestContainers) GetMongoPort(ctx context.Context) (string, error) {
-	res, err := t.MongoContainer.Inspect(ctx)
-	if err != nil {
-		return "", err
-	}
-	mongoPort, _ := network.PortFrom(27017, "tcp")
-	portBindings := res.NetworkSettings.Ports[mongoPort]
-	if len(portBindings) == 0 {
-		return "", fmt.Errorf("failed to get mongo testcontainer port")
-	}
-	return portBindings[0].HostPort, nil
 }
 
 func (t *TestContainers) setupMongoClient(ctx context.Context) error {
