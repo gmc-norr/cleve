@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	mongoDatabase = "cleve"
 	mongoUser     = "cleve"
 	mongoPassword = "secret"
 )
@@ -57,6 +58,10 @@ func (t *TestContainers) setupMongoClient(ctx context.Context) error {
 	}
 	t.MongoClient = client
 	return err
+}
+
+func (t *TestContainers) MongoDatabase() *mongo.Database {
+	return t.MongoClient.Database(mongoDatabase)
 }
 
 func (t *TestContainers) Cleanup(ctx context.Context) error {

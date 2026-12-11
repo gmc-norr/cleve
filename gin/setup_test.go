@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	db = &mongo.DB{Database: testContainers.MongoClient.Database("cleve")}
+	db = &mongo.DB{Database: testContainers.MongoDatabase()}
 	if err := db.Init(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to initialise database: %v", err)
 		os.Exit(1)
