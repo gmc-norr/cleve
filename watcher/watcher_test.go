@@ -325,6 +325,23 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 				{New: false, State: cleve.StateReady, StateChanged: true},
 			},
 		},
+		{
+			// No analysis directory exists for the run. No events should be emitted, and no
+			// warnings should be logged.
+			name: "single run, no analysis directory",
+			dbRuns: []*cleve.Run{
+				{
+					RunID:        "run1",
+					StateHistory: cleve.StateHistory{{Time: time.Now(), State: cleve.StateReady}},
+					RunParameters: interop.RunParameters{
+						Software: []interop.Software{{Name: "Dragen", Version: "4.3.16"}},
+					},
+				},
+			},
+			dbAnalyses:   []*cleve.Analysis{},
+			diskAnalyses: [][]*diskAnalysis{nil},
+			events:       []AnalysisWatcherEvent{},
+		},
 	}
 
 	db := struct {
@@ -433,6 +450,7 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 				t.Fatal("runs and disk analyses must have the same length, fix the test!")
 			}
 
+			// TODO user log handler that allows inspection of the logs in the test.
 			w := NewDragenAnalysisWatcher(1*time.Minute, &db, logger)
 			eventCh := w.Start()
 			defer w.Stop()
