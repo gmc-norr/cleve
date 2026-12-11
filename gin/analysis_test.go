@@ -2,7 +2,9 @@ package gin
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +18,90 @@ import (
 	"github.com/gmc-norr/cleve/mongo"
 	"github.com/google/uuid"
 )
+
+func TestDuplicateAnalysisPath(t *testing.T) {
+	gin.SetMode("test")
+
+	if err := testContainers.ResetMongoDB(t.Context()); err != nil {
+		t.Fatalf("failed to reset mongo database: %v", err)
+	}
+
+	analysis1 := map[string]any{
+		"run_id":           "run1",
+		"path":             "/path/to/analysis1",
+		"state":            cleve.StatePending,
+		"software":         "pipelinus_maximus",
+		"software_version": "1.0.0",
+	}
+	analysis2 := map[string]any{
+		"run_id":           "run2",
+		"path":             "/path/to/analysis2",
+		"state":            cleve.StatePending,
+		"software":         "pipelinus_maximus",
+		"software_version": "1.0.0",
+	}
+
+	analysis1JSON, err := json.Marshal(analysis1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	analysis2JSON, err := json.Marshal(analysis2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Add both analyses to the database
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/analyses", bytes.NewBuffer(analysis1JSON))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	AddAnalysisHandler(db)(ctx)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("adding analysis 1: expected status %d, got %d", http.StatusOK, w.Result().StatusCode)
+	}
+
+	type addResponse struct {
+		UUID uuid.UUID `json:"analysis_id"`
+	}
+
+	analysis1AddResponse := addResponse{}
+	decoder := json.NewDecoder(w.Result().Body)
+	if err := decoder.Decode(&analysis1AddResponse); err != nil {
+		t.Fatal(err)
+	}
+
+	w = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(w)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/analyses", bytes.NewBuffer(analysis2JSON))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	AddAnalysisHandler(db)(ctx)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("adding analysis 2: expected status %d, got %d", http.StatusOK, w.Result().StatusCode)
+	}
+
+	analysis2AddResponse := addResponse{}
+	decoder = json.NewDecoder(w.Result().Body)
+	if err := decoder.Decode(&analysis2AddResponse); err != nil {
+		t.Fatal(err)
+	}
+
+	// Set the path for analysis 2 to the path of analysis 1
+	updateData, _ := json.Marshal(map[string]any{
+		"path": analysis1["path"],
+	})
+
+	w = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(w)
+	ctx.Request = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/analyses/%s", analysis2AddResponse.UUID), bytes.NewBuffer(updateData))
+	ctx.Params = append(ctx.Params, gin.Param{Key: "analysisId", Value: analysis2AddResponse.UUID.String()})
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	UpdateAnalysisHandler(db)(ctx)
+	body, _ := io.ReadAll(w.Result().Body)
+	t.Logf("updating analysis 2, status: %s, body: %s", w.Result().Status, string(body))
+	if w.Result().StatusCode != http.StatusConflict {
+		t.Fatalf("updating analysis 2: expected status %d, got %d", http.StatusConflict, w.Result().StatusCode)
+	}
+}
 
 func TestAddAnalysis(t *testing.T) {
 	gin.SetMode("test")
