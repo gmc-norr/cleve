@@ -95,7 +95,7 @@ func TestDuplicateAnalysisPath(t *testing.T) {
 	body, _ := io.ReadAll(w.Result().Body)
 	t.Logf("updating analysis 2, status: %s, body: %s", w.Result().Status, string(body))
 	if w.Result().StatusCode != http.StatusConflict {
-		t.Fatalf("updating analysis 2: expected status %d, got %d", http.StatusOK, w.Result().StatusCode)
+		t.Fatalf("updating analysis 2: expected status %d, got %d", http.StatusConflict, w.Result().StatusCode)
 	}
 }
 
