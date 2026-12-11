@@ -22,6 +22,10 @@ import (
 func TestDuplicateAnalysisPath(t *testing.T) {
 	gin.SetMode("test")
 
+	if err := testContainers.ResetMongoDB(t.Context()); err != nil {
+		t.Fatalf("failed to reset mongo database: %v", err)
+	}
+
 	analysis1 := map[string]any{
 		"run_id":           "run1",
 		"path":             "/path/to/analysis1",

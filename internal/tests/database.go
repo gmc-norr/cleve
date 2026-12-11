@@ -2,8 +2,10 @@ package tests
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/testcontainers/testcontainers-go/modules/mongodb"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -62,6 +64,22 @@ func (t *TestContainers) setupMongoClient(ctx context.Context) error {
 
 func (t *TestContainers) MongoDatabase() *mongo.Database {
 	return t.MongoClient.Database(mongoDatabase)
+}
+
+func (t *TestContainers) ResetMongoDB(ctx context.Context) error {
+	database := t.MongoDatabase()
+	collectionNames, err := database.ListCollectionNames(ctx, bson.D{})
+	if err != nil {
+		return fmt.Errorf("failed to list collections: %w", err)
+	}
+	for _, collectionName := range collectionNames {
+		collection := database.Collection(collectionName)
+		_, err := collection.DeleteMany(ctx, bson.D{})
+		if err != nil {
+			return fmt.Errorf("failed to delete documents from collection %s: %w", collectionName, err)
+		}
+	}
+	return nil
 }
 
 func (t *TestContainers) Cleanup(ctx context.Context) error {
