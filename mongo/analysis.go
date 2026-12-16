@@ -313,7 +313,10 @@ func (db DB) SetAnalysisState(analysisId uuid.UUID, state cleve.State) error {
 		}},
 	}
 	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err == nil && res.MatchedCount == 0 {
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
 		return mongo.ErrNoDocuments
 	}
 	return err
@@ -328,7 +331,10 @@ func (db DB) SetAnalysisPath(analysisId uuid.UUID, path string) error {
 		}},
 	}
 	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil && res.MatchedCount == 0 {
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
 		return mongo.ErrNoDocuments
 	}
 	return err
@@ -343,7 +349,10 @@ func (db DB) SetAnalysisFiles(analysisId uuid.UUID, files []cleve.AnalysisFile) 
 		}},
 	}
 	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil && res.MatchedCount == 0 {
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
 		return mongo.ErrNoDocuments
 	}
 	return err
