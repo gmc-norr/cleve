@@ -1,8 +1,10 @@
 package watcher
 
 import (
+	"errors"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -252,6 +254,14 @@ func (w *DragenAnalysisWatcher) Poll() {
 			}
 
 			analysisRoot := filepath.Join(r.Path, w.analysisRoot)
+			if _, err := os.Stat(analysisRoot); err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					slog.Info("analysis directory does not exist, ignoring run", "run_id", r.RunID, "path", analysisRoot)
+					continue
+				}
+				w.logger.Error("checking analysis directory", "run_id", r.RunID, "path", analysisRoot, "error", err)
+				continue
+			}
 			w.logger.Debug("looking for new analyses", "run_id", r.RunID, "path", analysisRoot)
 			err = filepath.WalkDir(analysisRoot, func(path string, d fs.DirEntry, err error) error {
 				if err != nil {
