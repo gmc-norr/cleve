@@ -1,11 +1,13 @@
 package watcher
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,11 +185,12 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 		secondaryAnalysisComplete bool
 	}
 	testcases := []struct {
-		name         string
-		dbRuns       []*cleve.Run
-		dbAnalyses   []*cleve.Analysis
-		events       []AnalysisWatcherEvent
-		diskAnalyses [][]*diskAnalysis
+		name               string
+		dbRuns             []*cleve.Run
+		dbAnalyses         []*cleve.Analysis
+		events             []AnalysisWatcherEvent
+		diskAnalyses       [][]*diskAnalysis
+		negativeLogContent string
 	}{
 		{
 			name: "no runs",
@@ -338,9 +341,10 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 					},
 				},
 			},
-			dbAnalyses:   []*cleve.Analysis{},
-			diskAnalyses: [][]*diskAnalysis{nil},
-			events:       []AnalysisWatcherEvent{},
+			dbAnalyses:         []*cleve.Analysis{},
+			diskAnalyses:       [][]*diskAnalysis{nil},
+			events:             []AnalysisWatcherEvent{},
+			negativeLogContent: "WARN",
 		},
 	}
 
@@ -351,7 +355,8 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 		RunHandler:      mock.RunHandler{},
 		AnalysesHandler: mock.AnalysesHandler{},
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logBuffer := bytes.NewBuffer(make([]byte, 0))
+	logger := slog.New(slog.NewTextHandler(logBuffer, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	slog.SetDefault(logger)
 
 	for _, c := range testcases {
@@ -450,7 +455,6 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 				t.Fatal("runs and disk analyses must have the same length, fix the test!")
 			}
 
-			// TODO user log handler that allows inspection of the logs in the test.
 			w := NewDragenAnalysisWatcher(1*time.Minute, &db, logger)
 			eventCh := w.Start()
 			defer w.Stop()
@@ -462,6 +466,10 @@ func TestDragenAnalysisWatcher(t *testing.T) {
 					t.Logf("event %d: %+v", i+1, e)
 				}
 				t.Fatalf("expected %d events, got %d", len(c.events), len(events))
+			}
+
+			if c.negativeLogContent != "" && strings.Contains(logBuffer.String(), c.negativeLogContent) {
+				t.Errorf("log should not contain %q, but found it in the log", c.negativeLogContent)
 			}
 
 			for i, e := range events {
