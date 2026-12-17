@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/gmc-norr/cleve/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+
+### Features
+
+* add authentication ([#203](https://github.com/gmc-norr/cleve/issues/203)) ([444e827](https://github.com/gmc-norr/cleve/commit/444e827e2e2fd7c91cf90d5f9fa2b55301627334))
+
+
+### Bug Fixes
+
+* address logging issue in analysis watcher for non-Dragen platforms ([#216](https://github.com/gmc-norr/cleve/issues/216)) ([2dd9c38](https://github.com/gmc-norr/cleve/commit/2dd9c38c8acf2bcbeeafefc975b17ff5b293ec5d)), refs [#197](https://github.com/gmc-norr/cleve/issues/197)
+* create session collection on db init ([#210](https://github.com/gmc-norr/cleve/issues/210)) ([758154f](https://github.com/gmc-norr/cleve/commit/758154f89a1e6b1d988b4e52e79204ca12ef84d8))
+* issue with generating binary for Github releases ([#208](https://github.com/gmc-norr/cleve/issues/208)) ([226fedd](https://github.com/gmc-norr/cleve/commit/226fedd56e99a13f3985a4982f0b3947094e362d))
+* issues with updating analyses ([#215](https://github.com/gmc-norr/cleve/issues/215)) ([b743181](https://github.com/gmc-norr/cleve/commit/b743181709105fdca6abc26f772e5ad49fbbe78f)), refs [#190](https://github.com/gmc-norr/cleve/issues/190)
+* verbosity of watchers is now set by `--loglevel` ([0374a3c](https://github.com/gmc-norr/cleve/commit/0374a3cb04136b1c33ba13775e70ad3e06faa97e))
+
 ## [1.1.0](https://github.com/gmc-norr/cleve/compare/v1.0.0...v1.1.0) (2026-10-23)
 
 
