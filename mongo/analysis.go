@@ -278,10 +278,19 @@ func (db DB) CreateAnalysis(analysis *cleve.Analysis) error {
 	return err
 }
 
+// UpdateAnalysis updates the path, output files, and state history in the database
+// to the values of these fields in the analysis passed in.
 func (db DB) UpdateAnalysis(analysis *cleve.Analysis) error {
-	res, err := db.AnalysesCollection().ReplaceOne(context.TODO(), bson.D{
-		{Key: "analysis_id", Value: analysis.AnalysisId},
-	}, analysis, options.Replace().SetUpsert(true))
+	filter := bson.D{{Key: "analysis_id", Value: analysis.AnalysisId}}
+	update := bson.D{
+		{Key: "$set", Value: bson.D{
+			{Key: "updated", Value: time.Now()},
+			{Key: "path", Value: analysis.Path},
+			{Key: "output_files", Value: analysis.OutputFiles},
+			{Key: "state_history", Value: analysis.StateHistory},
+		}},
+	}
+	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
 	if err != nil {
 		return err
 	}
