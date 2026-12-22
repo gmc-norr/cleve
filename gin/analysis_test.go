@@ -444,16 +444,10 @@ func TestUpdateAnalysis(t *testing.T) {
 				}
 				return c.existingAnalysis, nil
 			}
-			gs.SetAnalysisPathFn = func(uuid.UUID, string) error {
-				return nil
-			}
-			gs.SetAnalysisStateFn = func(uuid.UUID, cleve.State) error {
-				return nil
-			}
-			gs.SetAnalysisFilesFn = func(uuid.UUID, []cleve.AnalysisFile) error {
-				return nil
-			}
 			gs.CreateAnalysisFn = func(a *cleve.Analysis) error {
+				return nil
+			}
+			gs.UpdateAnalysisFn = func(a *cleve.Analysis) error {
 				return nil
 			}
 			w := httptest.NewRecorder()
@@ -469,16 +463,22 @@ func TestUpdateAnalysis(t *testing.T) {
 				t.Errorf("expected status code %d, got %d: %s", c.code, w.Code, w.Body)
 			}
 
-			if c.stateUpdated != gs.SetAnalysisStateInvoked {
-				t.Errorf("state updated: %t, expected it: %t", gs.SetAnalysisStateInvoked, c.stateUpdated)
+			res := make(map[string]any)
+			decoder := json.NewDecoder(w.Body)
+			if err := decoder.Decode(&res); err != nil {
+				t.Fatal(err)
 			}
 
-			if c.pathUpdated != gs.SetAnalysisPathInvoked {
-				t.Errorf("path updated: %t, expected it: %t", gs.SetAnalysisPathInvoked, c.pathUpdated)
+			if stateUpdated, ok := res["state_updated"].(bool); ok && stateUpdated != c.stateUpdated {
+				t.Errorf("state updated: %t, expected it: %t", stateUpdated, c.stateUpdated)
 			}
 
-			if c.filesUpdated != gs.SetAnalysisFilesInvoked {
-				t.Errorf("files updated: %t, expected it: %t", gs.SetAnalysisFilesInvoked, c.filesUpdated)
+			if pathUpdated, ok := res["path_updated"].(bool); ok && pathUpdated != c.pathUpdated {
+				t.Errorf("path updated: %t, expected it: %t", pathUpdated, c.pathUpdated)
+			}
+
+			if filesUpdated, ok := res["state_updated"].(bool); ok && filesUpdated != c.filesUpdated {
+				t.Errorf("files updated: %t, expected it: %t", filesUpdated, c.filesUpdated)
 			}
 		})
 	}

@@ -291,65 +291,6 @@ func (db DB) UpdateAnalysis(analysis *cleve.Analysis) error {
 	return nil
 }
 
-func (db DB) SetAnalysisState(analysisId uuid.UUID, state cleve.State) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$push", Value: bson.D{
-			{Key: "state_history", Value: cleve.TimedRunState{
-				State: state,
-				Time:  time.Now(),
-			}},
-		}},
-		{Key: "$set", Value: bson.D{
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
-}
-
-func (db DB) SetAnalysisPath(analysisId uuid.UUID, path string) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
-			{Key: "path", Value: path},
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
-}
-
-func (db DB) SetAnalysisFiles(analysisId uuid.UUID, files []cleve.AnalysisFile) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
-			{Key: "output_files", Value: files},
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
-}
-
 func (db DB) AnalysesIndex() ([]map[string]string, error) {
 	cursor, err := db.AnalysesCollection().Indexes().List(context.TODO())
 	if err != nil {
