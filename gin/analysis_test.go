@@ -103,6 +103,155 @@ func TestDuplicateAnalysisPath(t *testing.T) {
 	}
 }
 
+func getWebhookMessage(t *testing.T, ctx *gin.Context) (cleve.WebhookMessage, bool) {
+	rawMsg, ok := ctx.Keys["webhook_message"]
+	if !ok {
+		return cleve.WebhookMessage{}, false
+	}
+	msg, ok := rawMsg.(cleve.WebhookMessageRequest)
+	if !ok {
+		t.Error("unexpected webhook message type")
+		return cleve.WebhookMessage{}, false
+	}
+	switch e := msg.Entity.(type) {
+	case *cleve.Run:
+		return cleve.NewRunMessage(e, msg.Message, msg.MessageType), true
+	case *cleve.Analysis:
+		return cleve.NewAnalysisMessage(e, msg.Message, msg.MessageType), true
+	default:
+		t.Error("invalid message entity")
+		return cleve.WebhookMessage{}, false
+	}
+}
+
+func TestUpdateAnalysis2(t *testing.T) {
+	gin.SetMode("test")
+
+	if err := testContainers.ResetMongoDB(t.Context()); err != nil {
+		t.Fatalf("failed to reset mongo database: %v", err)
+	}
+
+	// Add a new analysis with state pending
+	w := httptest.NewRecorder()
+	addParams := map[string]any{
+		"path":             "/path/to/run1/analysis",
+		"run_id":           "run1",
+		"state":            "pending",
+		"software":         "SuperAnalysis",
+		"software_version": "1.0.0",
+	}
+	ctx, _ := gin.CreateTestContext(w)
+	body, err := json.Marshal(addParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.Request = httptest.NewRequest("POST", "/api/analyses", bytes.NewBuffer(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	AddAnalysisHandler(db)(ctx)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Errorf("expected HTTP %d, got HTTP %d", http.StatusOK, w.Result().StatusCode)
+	}
+	addResult := make(map[string]string)
+	decoder := json.NewDecoder(w.Body)
+	if err := decoder.Decode(&addResult); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", addResult)
+	analysisID, ok := addResult["analysis_id"]
+	if !ok {
+		t.Fatal("got no analysis id")
+	}
+
+	// Check that the webhook message contains the correct information
+	msg, ok := getWebhookMessage(t, ctx)
+	if !ok {
+		t.Error("failed to get webhook message")
+	}
+	t.Logf("%+v", msg)
+	if msg.State != cleve.StatePending {
+		t.Errorf("expected state in message to be %s, got %s", cleve.StatePending, msg.State)
+	}
+
+	// Update path and output files
+	analysisDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(analysisDir, "alignment"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Create(filepath.Join(analysisDir, "alignment", "sample1.bam")); err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	updateParams := map[string]any{
+		"path": analysisDir,
+		"files": []map[string]string{
+			{
+				"type":      "bam",
+				"path":      "alignment/sample1.bam",
+				"level":     "sample",
+				"parent_id": "sample1",
+			},
+		},
+	}
+	ctx, _ = gin.CreateTestContext(w)
+	body, err = json.Marshal(updateParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.Request = httptest.NewRequest("PATCH", fmt.Sprintf("/api/analyses/%s", analysisID), bytes.NewBuffer(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	ctx.Params = append(ctx.Params, gin.Param{Key: "analysisId", Value: analysisID})
+	UpdateAnalysisHandler(db)(ctx)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Errorf("expected HTTP %d, got HTTP %d", http.StatusOK, w.Result().StatusCode)
+	}
+	updateResult := make(map[string]any)
+	decoder = json.NewDecoder(w.Body)
+	if err := decoder.Decode(&updateResult); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", updateResult)
+
+	// This should not trigger a webhook message
+	_, ok = getWebhookMessage(t, ctx)
+	if ok {
+		t.Error("expected no webhook message, but got one")
+	}
+
+	// Update the state of the analysis to ready
+	w = httptest.NewRecorder()
+	updateParams = map[string]any{
+		"state": "ready",
+	}
+	ctx, _ = gin.CreateTestContext(w)
+	body, err = json.Marshal(updateParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.Request = httptest.NewRequest("PATCH", fmt.Sprintf("/api/analyses/%s", analysisID), bytes.NewBuffer(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	ctx.Params = append(ctx.Params, gin.Param{Key: "analysisId", Value: analysisID})
+	UpdateAnalysisHandler(db)(ctx)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Errorf("expected HTTP %d, got HTTP %d", http.StatusOK, w.Result().StatusCode)
+	}
+	updateResult = make(map[string]any)
+	decoder = json.NewDecoder(w.Body)
+	if err := decoder.Decode(&updateResult); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", updateResult)
+
+	// Check that the webhook message contains the correct information
+	msg, ok = getWebhookMessage(t, ctx)
+	if !ok {
+		t.Error("failed to get webhook message")
+	}
+	t.Logf("%+v", msg)
+	if msg.State != cleve.StateReady {
+		t.Errorf("expected state in message to be %s, got %s", cleve.StateReady, msg.State)
+	}
+}
+
 func TestAddAnalysis(t *testing.T) {
 	gin.SetMode("test")
 	tmpdir := t.TempDir()
