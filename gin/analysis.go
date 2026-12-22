@@ -357,6 +357,7 @@ func UpdateAnalysisHandler(db AnalysisGetterSetter) gin.HandlerFunc {
 				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
 					"error": "failed to update analysis",
 				})
+				return
 			}
 		}
 
