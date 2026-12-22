@@ -124,7 +124,7 @@ func getWebhookMessage(t *testing.T, ctx *gin.Context) (cleve.WebhookMessage, bo
 	}
 }
 
-func TestUpdateAnalysis2(t *testing.T) {
+func TestUpdateAnalysisWithDB(t *testing.T) {
 	gin.SetMode("test")
 
 	if err := testContainers.ResetMongoDB(t.Context()); err != nil {
