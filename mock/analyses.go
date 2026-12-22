@@ -19,6 +19,8 @@ type AnalysisGetterSetter struct {
 	AnalysisInvoked         bool
 	CreateAnalysisFn        func(*cleve.Analysis) error
 	CreateAnalysisInvoked   bool
+	UpdateAnalysisFn        func(*cleve.Analysis) error
+	UpdateAnalysisInvoked   bool
 	SetAnalysisStateFn      func(uuid.UUID, cleve.State) error
 	SetAnalysisStateInvoked bool
 	SetAnalysisPathFn       func(uuid.UUID, string) error
@@ -45,6 +47,11 @@ func (gs *AnalysisGetterSetter) Analysis(analysisId uuid.UUID, runId ...string) 
 func (gs *AnalysisGetterSetter) CreateAnalysis(analysis *cleve.Analysis) error {
 	gs.CreateAnalysisInvoked = true
 	return gs.CreateAnalysisFn(analysis)
+}
+
+func (gs *AnalysisGetterSetter) UpdateAnalysis(analysis *cleve.Analysis) error {
+	gs.UpdateAnalysisInvoked = true
+	return gs.UpdateAnalysisFn(analysis)
 }
 
 func (gs *AnalysisGetterSetter) SetAnalysisState(analysisId uuid.UUID, state cleve.State) error {
