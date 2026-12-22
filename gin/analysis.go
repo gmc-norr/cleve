@@ -2,6 +2,7 @@ package gin
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -20,9 +21,7 @@ type AnalysisGetter interface {
 // Interface for storing/updating analyses in the database.
 type AnalysisSetter interface {
 	CreateAnalysis(*cleve.Analysis) error
-	SetAnalysisState(analysisId uuid.UUID, state cleve.State) error
-	SetAnalysisPath(analysisId uuid.UUID, path string) error
-	SetAnalysisFiles(analysisId uuid.UUID, files []cleve.AnalysisFile) error
+	UpdateAnalysis(*cleve.Analysis) error
 }
 
 // Interface for both getting and storing/updating analyses.
@@ -316,47 +315,12 @@ func UpdateAnalysisHandler(db AnalysisGetterSetter) gin.HandlerFunc {
 		}
 
 		if updateRequest.State.IsValid() {
-			err := db.SetAnalysisState(analysisId, updateRequest.State)
-			if err != nil {
-				if err == mongo.ErrNoDocuments {
-					c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
-						"error":       "analysis not found",
-						"analysis_id": analysisId,
-					})
-					return
-				}
-				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
-					"error":   "failed to set analysis state",
-					"details": err,
-				})
-				return
-			}
+			a.StateHistory.Add(updateRequest.State)
 			stateUpdated = true
 		}
 
 		if updateRequest.Path != "" {
-			err := db.SetAnalysisPath(analysisId, updateRequest.Path)
-			if err != nil {
-				if errors.Is(err, mongo.ErrNoDocuments) {
-					c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
-						"error":       "analysis not found",
-						"analysis_id": analysisId,
-					})
-					return
-				}
-				if mongo.IsDuplicateKeyError(err) {
-					c.AbortWithStatusJSON(http.StatusConflict, gin.H{
-						"error":   "conflicting update",
-						"details": "an existing analysis has the same path and software",
-					})
-					return
-				}
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-					"error":   "failed to set analysis path",
-					"details": err,
-				})
-				return
-			}
+			a.Path = updateRequest.Path
 			pathUpdated = true
 		}
 
@@ -380,27 +344,20 @@ func UpdateAnalysisHandler(db AnalysisGetterSetter) gin.HandlerFunc {
 				})
 				return
 			}
-			err := db.SetAnalysisFiles(analysisId, updateRequest.Files)
-			if err != nil {
-				if errors.Is(err, mongo.ErrNoDocuments) {
-					c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
-						"error":       "analysis not found",
-						"analysis_id": analysisId,
-					})
-					return
-				}
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-					"error":   "failed to set analysis path",
-					"details": err,
-				})
-				return
-			}
+			a.OutputFiles = updateRequest.Files
 			filesUpdated = true
 		}
 
 		msg := "analysis updated"
 		if !stateUpdated && !pathUpdated && !filesUpdated {
 			msg = "nothing updated"
+		} else {
+			if err := db.UpdateAnalysis(a); err != nil {
+				slog.Error("failed to update analysis", "error", err)
+				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+					"error": "failed to update analysis",
+				})
+			}
 		}
 
 		if stateUpdated {

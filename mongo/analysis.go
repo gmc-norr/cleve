@@ -279,22 +279,14 @@ func (db DB) CreateAnalysis(analysis *cleve.Analysis) error {
 }
 
 func (db DB) UpdateAnalysis(analysis *cleve.Analysis) error {
-	res, err := db.AnalysesCollection().UpdateOne(
-		context.TODO(),
-		bson.D{{Key: "analysis_id", Value: analysis.AnalysisId}},
-		bson.D{
-			{Key: "$set", Value: bson.D{
-				{Key: "state_history", Value: analysis.StateHistory},
-				{Key: "output_files", Value: analysis.OutputFiles},
-			}},
-			{Key: "$currentDate", Value: bson.D{{Key: "updated", Value: true}}},
-		},
-	)
+	res, err := db.AnalysesCollection().ReplaceOne(context.TODO(), bson.D{
+		{Key: "analysis_id", Value: analysis.AnalysisId},
+	}, analysis, options.Replace().SetUpsert(true))
 	if err != nil {
 		return err
 	}
 	if res.MatchedCount == 0 {
-		return ErrNoDocuments
+		return mongo.ErrNoDocuments
 	}
 	return nil
 }
