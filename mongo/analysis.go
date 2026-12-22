@@ -278,84 +278,26 @@ func (db DB) CreateAnalysis(analysis *cleve.Analysis) error {
 	return err
 }
 
+// UpdateAnalysis updates the path, output files, and state history in the database
+// to the values of these fields in the analysis passed in.
 func (db DB) UpdateAnalysis(analysis *cleve.Analysis) error {
-	res, err := db.AnalysesCollection().UpdateOne(
-		context.TODO(),
-		bson.D{{Key: "analysis_id", Value: analysis.AnalysisId}},
-		bson.D{
-			{Key: "$set", Value: bson.D{
-				{Key: "state_history", Value: analysis.StateHistory},
-				{Key: "output_files", Value: analysis.OutputFiles},
-			}},
-			{Key: "$currentDate", Value: bson.D{{Key: "updated", Value: true}}},
-		},
-	)
+	filter := bson.D{{Key: "analysis_id", Value: analysis.AnalysisId}}
+	update := bson.D{
+		{Key: "$set", Value: bson.D{
+			{Key: "updated", Value: time.Now()},
+			{Key: "path", Value: analysis.Path},
+			{Key: "output_files", Value: analysis.OutputFiles},
+			{Key: "state_history", Value: analysis.StateHistory},
+		}},
+	}
+	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
 	if err != nil {
 		return err
 	}
 	if res.MatchedCount == 0 {
-		return ErrNoDocuments
+		return mongo.ErrNoDocuments
 	}
 	return nil
-}
-
-func (db DB) SetAnalysisState(analysisId uuid.UUID, state cleve.State) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$push", Value: bson.D{
-			{Key: "state_history", Value: cleve.TimedRunState{
-				State: state,
-				Time:  time.Now(),
-			}},
-		}},
-		{Key: "$set", Value: bson.D{
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
-}
-
-func (db DB) SetAnalysisPath(analysisId uuid.UUID, path string) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
-			{Key: "path", Value: path},
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
-}
-
-func (db DB) SetAnalysisFiles(analysisId uuid.UUID, files []cleve.AnalysisFile) error {
-	filter := bson.D{{Key: "analysis_id", Value: analysisId}}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
-			{Key: "output_files", Value: files},
-			{Key: "updated", Value: time.Now()},
-		}},
-	}
-	res, err := db.AnalysesCollection().UpdateOne(context.TODO(), filter, update)
-	if err != nil {
-		return err
-	}
-	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
-	return err
 }
 
 func (db DB) AnalysesIndex() ([]map[string]string, error) {
