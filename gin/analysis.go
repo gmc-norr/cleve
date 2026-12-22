@@ -351,14 +351,19 @@ func UpdateAnalysisHandler(db AnalysisGetterSetter) gin.HandlerFunc {
 		msg := "analysis updated"
 		if !stateUpdated && !pathUpdated && !filesUpdated {
 			msg = "nothing updated"
-		} else {
-			if err := db.UpdateAnalysis(a); err != nil {
-				slog.Error("failed to update analysis", "error", err)
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-					"error": "failed to update analysis",
+		} else if err := db.UpdateAnalysis(a); err != nil {
+			if mongo.IsDuplicateKeyError(err) {
+				c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+					"error":   "conflicting update",
+					"details": "an existing analysis has the same path and software",
 				})
 				return
 			}
+			slog.Error("failed to update analysis", "error", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+				"error": "failed to update analysis",
+			})
+			return
 		}
 
 		if stateUpdated {
