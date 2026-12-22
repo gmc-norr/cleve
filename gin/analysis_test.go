@@ -217,6 +217,20 @@ func TestUpdateAnalysisWithDB(t *testing.T) {
 		t.Error("expected no webhook message, but got one")
 	}
 
+	// Check that the paths are correct
+	dbAnalysis, err := db.Analysis(uuid.MustParse(analysisID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dbAnalysis.Path != analysisDir {
+		t.Errorf("expected analysis path to be %s, got %s", analysisDir, dbAnalysis.Path)
+	}
+	if len(dbAnalysis.OutputFiles) != 1 {
+		t.Errorf("expected one output file, got %d", len(dbAnalysis.OutputFiles))
+	} else if dbAnalysis.OutputFiles[0].Path != "alignment/sample1.bam" {
+		t.Errorf("expected bam path to be %s, got %s", "alignment/sample1.bam", dbAnalysis.OutputFiles[0].Path)
+	}
+
 	// Update the state of the analysis to ready
 	w = httptest.NewRecorder()
 	updateParams = map[string]any{
@@ -249,6 +263,15 @@ func TestUpdateAnalysisWithDB(t *testing.T) {
 	t.Logf("%+v", msg)
 	if msg.State != cleve.StateReady {
 		t.Errorf("expected state in message to be %s, got %s", cleve.StateReady, msg.State)
+	}
+
+	// Check that the state in the database is correct
+	dbAnalysis, err = db.Analysis(uuid.MustParse(analysisID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dbAnalysis.StateHistory.LastState() != cleve.StateReady {
+		t.Errorf("expected last state to be %s, found %s", cleve.StateReady, dbAnalysis.StateHistory.LastState())
 	}
 }
 
